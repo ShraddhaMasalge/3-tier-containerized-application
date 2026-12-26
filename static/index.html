@@ -1,0 +1,253 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PDF Studio | PDF tools</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <!-- Top Navigation -->
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand" onclick="App.navigate('dashboard')">
+        <div class="brand-icon">
+          <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+            <polyline points="14 2 14 8 20 8"/>
+            <path d="M9 15l2 2 4-4"/>
+          </svg>
+        </div>
+        <span>PDF Studio</span>
+      </div>
+
+      <nav class="nav-tabs" id="mainNav">
+        <button class="nav-tab active" data-view="dashboard">All Tools</button>
+        <button class="nav-tab featured" data-view="edit-studio">
+          <span>Edit PDF</span>
+          <span class="badge-count">11</span>
+        </button>
+        <button class="nav-tab" data-view="optimize">Optimize</button>
+        <button class="nav-tab" data-view="convert">Convert</button>
+        <button class="nav-tab" data-view="security">Security</button>
+        <button class="nav-tab" data-view="intelligence">Insights</button>
+      </nav>
+
+      <div class="top-actions">
+        <span class="auth-identity" id="authIdentity">Account</span>
+        <button class="btn btn-secondary btn-sm" id="authLogout" type="button">Sign out</button>
+      </div>
+
+    </div>
+  </header>
+
+  <section class="auth-gate" id="authGate" aria-labelledby="authTitle">
+    <div class="auth-card">
+      <div class="brand-icon auth-brand-icon" aria-hidden="true">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M8 13h8M8 17h5"/></svg>
+      </div>
+      <p class="auth-eyebrow">PDF STUDIO</p>
+      <h1 id="authTitle">Your documents, in one place.</h1>
+      <p class="auth-copy">Sign in securely to open your workspace and document history.</p>
+      <button class="btn btn-primary auth-sign-in" id="authSignIn" type="button">Continue with AWS Cognito</button>
+      <p class="auth-message" id="authMessage" role="status">Loading sign-in settings...</p>
+    </div>
+  </section>
+
+  <main class="container">
+    <!-- 1. DASHBOARD / ALL TOOLS -->
+    <section class="view-section active" id="view-dashboard">
+      <div class="hero">
+        <div class="hero-content">
+          <div class="hero-eyebrow">PDF WORKSPACE</div>
+          <h1>Everything you need to work with a PDF.</h1>
+          <p>Make edits, organize pages, convert files, and download the finished document from one workspace.</p>
+          <div class="hero-actions">
+            <button class="btn btn-primary btn-lg" onclick="App.openEditorTool('edit')">
+              Open PDF editor
+            </button>
+            <button class="btn btn-secondary btn-lg" onclick="Studio.loadSample()">
+              Open sample document
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <input type="file" id="dashboardFileInput" accept="application/pdf,.pdf" hidden />
+      <div class="home-workspace">
+        <section class="home-upload-card" id="homeUploadDrop" aria-label="Upload a PDF">
+          <div class="home-upload-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 16V4m0 0L7.5 8.5M12 4l4.5 4.5"/><path d="M4 15.5v3A1.5 1.5 0 0 0 5.5 20h13a1.5 1.5 0 0 0 1.5-1.5v-3"/>
+            </svg>
+          </div>
+          <h2>Start with a PDF</h2>
+          <p>Choose a document or drop it here to open the editor.</p>
+          <button class="btn btn-primary" id="homeBrowseBtn" type="button">Choose a file</button>
+          <span class="home-upload-note">PDF files, up to 50 MB</span>
+        </section>
+        <section class="home-recent-card" aria-labelledby="recentHeading">
+          <div class="home-recent-head">
+            <div>
+              <h2 id="recentHeading">Recent documents</h2>
+              <p>Encrypted storage, deleted after 7 days</p>
+            </div>
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>
+            </svg>
+          </div>
+          <div id="recentDocuments" class="home-recent-list">
+            <div class="home-recent-empty">No documents yet. Uploaded files are kept for seven days.</div>
+          </div>
+        </section>
+      </div>
+
+      <div class="toolbar">
+        <div class="search-box">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>
+          </svg>
+          <input type="search" id="toolSearch" placeholder="Search PDF tools..." />
+        </div>
+        <div class="filter-pills" id="categoryFilters">
+          <button class="filter-pill active" data-cat="all">All</button>
+          <button class="filter-pill" data-cat="edit-pdf">Edit PDF Tab (11)</button>
+          <button class="filter-pill" data-cat="optimize">Optimize</button>
+          <button class="filter-pill" data-cat="convert-to">Convert to PDF</button>
+          <button class="filter-pill" data-cat="convert-from">Convert from PDF</button>
+          <button class="filter-pill" data-cat="security">Security</button>
+          <button class="filter-pill" data-cat="intelligence">AI Intelligence</button>
+        </div>
+      </div>
+
+      <div id="catalogMount"></div>
+    </section>
+
+    <!-- 2. UNIFIED EDIT PDF STUDIO (All Black-Box & Red-Line Tools) -->
+    <section class="view-section" id="view-edit-studio">
+      <input type="file" id="studioFileInput" accept="application/pdf,.pdf" hidden />
+      <input type="file" id="studioMergeInput" accept="application/pdf,.pdf" multiple hidden />
+      <input type="file" id="studioImageOverlayInput" accept="image/*" hidden />
+
+      <!-- Empty State -->
+      <div class="studio-empty" id="studioEmpty">
+        <div class="studio-empty-icon">
+          <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+            <polyline points="17 8 12 3 7 8"/>
+            <line x1="12" y1="3" x2="12" y2="15"/>
+          </svg>
+        </div>
+        <h2>Unified Edit PDF Studio</h2>
+        <p>
+          Drop a PDF once to access <strong>all 11 Edit, Organize &amp; Repair tools</strong> in one tab:
+          Edit/Annotate, Rotate, Page Numbers, Watermark, Crop, Organize, Merge, Split, Remove Pages,
+          Extract Pages, and Repair PDF.
+        </p>
+        <div class="studio-empty-actions">
+          <button class="btn btn-primary btn-lg" onclick="document.getElementById('studioFileInput').click()">
+            Choose PDF File
+          </button>
+          <button class="btn btn-secondary btn-lg" onclick="Studio.loadSample()">
+            Try Sample 4-Page PDF
+          </button>
+          <button class="btn btn-secondary btn-lg" onclick="Studio.startMergeDirect()">
+            Merge Multiple PDFs
+          </button>
+        </div>
+      </div>
+
+      <!-- Active Workspace -->
+      <div class="studio-shell" id="studioShell" style="display: none;">
+        <div class="studio-topbar">
+          <div class="studio-file-meta">
+            <span class="file-chip" id="studioFileName">document.pdf</span>
+            <span class="meta-pill" id="studioPageCount">0 pages</span>
+            <span class="meta-pill" id="studioFileSize">0 KB</span>
+          </div>
+          <div class="studio-controls">
+            <button class="btn btn-secondary btn-sm" id="btnUndo" onclick="Studio.undo()" disabled title="Undo last PDF operation">↶ Undo</button>
+            <button class="btn btn-secondary btn-sm" id="btnRedo" onclick="Studio.redo()" disabled title="Redo">↷ Redo</button>
+            <button class="btn btn-secondary btn-sm" onclick="document.getElementById('studioFileInput').click()">New File</button>
+            <button class="btn btn-primary btn-sm" onclick="Studio.downloadCurrent()">⬇ Download PDF</button>
+          </div>
+        </div>
+
+        <div class="studio-body">
+          <!-- Left Tool Rail -->
+          <aside class="studio-rail" id="studioRail"></aside>
+
+          <!-- Center Stage -->
+          <div class="studio-stage" id="studioStage"></div>
+
+          <!-- Right Inspector -->
+          <aside class="studio-inspector" id="studioInspector"></aside>
+        </div>
+      </div>
+    </section>
+
+    <!-- 3. OPTIMIZE PDF -->
+    <section class="view-section" id="view-optimize">
+      <div class="section-heading">
+        <div>
+          <h2>Optimize PDF</h2>
+          <p>Reduce file size while preserving clean text and readable graphics.</p>
+        </div>
+      </div>
+      <div class="work-card" id="optimizeCard"></div>
+    </section>
+
+    <!-- 4. CONVERT (To PDF, Scan to PDF, From PDF) -->
+    <section class="view-section" id="view-convert">
+      <div class="section-heading">
+        <div>
+          <h2>Convert PDF</h2>
+          <p>Convert images, documents, web pages, and scans to PDF — or export PDF back to JPG, Word, PowerPoint &amp; Excel.</p>
+        </div>
+      </div>
+      <div class="panel-tabs" id="convertTabs"></div>
+      <div class="work-card" id="convertCard"></div>
+    </section>
+
+    <!-- 5. PDF SECURITY -->
+    <section class="view-section" id="view-security">
+      <div class="section-heading">
+        <div>
+          <h2>PDF Security</h2>
+          <p>Unlock encrypted files, add AES-256 passwords, place interactive signatures, and compare PDFs visually.</p>
+        </div>
+      </div>
+      <div class="panel-tabs" id="securityTabs"></div>
+      <div class="work-card" id="securityCard"></div>
+    </section>
+
+    <!-- 6. AI & INTELLIGENCE -->
+    <section class="view-section" id="view-intelligence">
+      <div class="section-heading">
+        <div>
+          <h2>PDF Intelligence</h2>
+          <p>Summarize long documents, translate PDFs into any language, and convert structured PDFs to Markdown.</p>
+        </div>
+      </div>
+      <div class="panel-tabs" id="intelTabs"></div>
+      <div class="work-card" id="intelCard"></div>
+    </section>
+  </main>
+
+  <!-- Loading Overlay -->
+  <div class="loading-overlay" id="loadingOverlay">
+    <div class="loading-card">
+      <div class="spinner"></div>
+      <strong id="loadingText">Processing PDF...</strong>
+      <div style="font-size:0.8rem;color:var(--text-muted);margin-top:4px;">Please wait a moment</div>
+    </div>
+  </div>
+
+  <!-- Toast Stack -->
+  <div class="toast-container" id="toastContainer"></div>
+
+  <script src="/static/editor.js"></script>
+  <script src="/static/auth.js"></script>
+  <script src="/static/app.js"></script>
+</body>
+</html>

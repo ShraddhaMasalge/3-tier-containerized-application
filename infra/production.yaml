@@ -1,0 +1,228 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: Cognito, private S3 history, IAM access, and HTTPS ALB for an existing PDF Studio EC2 instance.
+
+Parameters:
+  AppDomainName:
+    Type: String
+    Description: HTTPS hostname covered by the ACM certificate, for example pdf.example.com.
+  CertificateArn:
+    Type: String
+    Description: Issued ACM certificate ARN in this stack's AWS region.
+  CognitoDomainPrefix:
+    Type: String
+    Description: Globally unique lowercase prefix for the Cognito hosted UI domain.
+  VpcId:
+    Type: AWS::EC2::VPC::Id
+  PublicSubnetA:
+    Type: AWS::EC2::Subnet::Id
+  PublicSubnetB:
+    Type: AWS::EC2::Subnet::Id
+  Ec2InstanceId:
+    Type: AWS::EC2::Instance::Id
+  Ec2InstanceRoleName:
+    Type: String
+    Description: Existing IAM role attached to the PDF Studio EC2 instance.
+  ExistingEc2SecurityGroupId:
+    Type: AWS::EC2::SecurityGroup::Id
+    Description: Security group attached to the existing EC2 instance.
+  DocumentBucketName:
+    Type: String
+    Description: Globally unique lowercase S3 bucket name.
+  AllowedCidr:
+    Type: String
+    Description: Allowed public source CIDR for HTTPS; use a trusted IP range or 0.0.0.0/0 for public access.
+
+Resources:
+  PdfStudioUserPool:
+    Type: AWS::Cognito::UserPool
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      UsernameAttributes: [email]
+      AutoVerifiedAttributes: [email]
+      DeletionProtection: ACTIVE
+      Policies:
+        PasswordPolicy:
+          MinimumLength: 12
+          RequireLowercase: true
+          RequireNumbers: true
+          RequireSymbols: true
+          RequireUppercase: true
+      AccountRecoverySetting:
+        RecoveryMechanisms:
+          - Name: verified_email
+            Priority: 1
+
+  PdfStudioUserPoolClient:
+    Type: AWS::Cognito::UserPoolClient
+    Properties:
+      UserPoolId: !Ref PdfStudioUserPool
+      ClientName: pdf-studio-web
+      GenerateSecret: false
+      PreventUserExistenceErrors: ENABLED
+      AllowedOAuthFlowsUserPoolClient: true
+      AllowedOAuthFlows: [code]
+      AllowedOAuthScopes: [openid, email]
+      SupportedIdentityProviders: [COGNITO]
+      CallbackURLs:
+        - !Sub 'https://${AppDomainName}/auth/callback'
+      LogoutURLs:
+        - !Sub 'https://${AppDomainName}/'
+      AccessTokenValidity: 60
+      IdTokenValidity: 60
+      TokenValidityUnits:
+        AccessToken: minutes
+        IdToken: minutes
+
+  PdfStudioUserPoolDomain:
+    Type: AWS::Cognito::UserPoolDomain
+    Properties:
+      Domain: !Ref CognitoDomainPrefix
+      UserPoolId: !Ref PdfStudioUserPool
+
+  PdfStudioDocuments:
+    Type: AWS::S3::Bucket
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      BucketName: !Ref DocumentBucketName
+      OwnershipControls:
+        Rules:
+          - ObjectOwnership: BucketOwnerEnforced
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        IgnorePublicAcls: true
+        BlockPublicPolicy: true
+        RestrictPublicBuckets: true
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+      LifecycleConfiguration:
+        Rules:
+          - Id: DeleteDocumentsAfterSevenDays
+            Status: Enabled
+            Prefix: users/
+            ExpirationInDays: 7
+            NoncurrentVersionExpiration:
+              NoncurrentDays: 7
+            AbortIncompleteMultipartUpload:
+              DaysAfterInitiation: 1
+
+  PdfStudioEc2S3Policy:
+    Type: AWS::IAM::Policy
+    Properties:
+      Roles: [!Ref Ec2InstanceRoleName]
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Sid: ListUserDocumentKeys
+            Effect: Allow
+            Action: [s3:ListBucket]
+            Resource: !GetAtt PdfStudioDocuments.Arn
+            Condition:
+              StringLike:
+                s3:prefix: [users/*]
+          - Sid: ManageUserDocumentObjects
+            Effect: Allow
+            Action: [s3:GetObject, s3:PutObject, s3:DeleteObject]
+            Resource: !Sub '${PdfStudioDocuments.Arn}/users/*'
+
+  PdfStudioAlbSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: HTTPS ingress for PDF Studio ALB
+      VpcId: !Ref VpcId
+      SecurityGroupIngress:
+        - IpProtocol: tcp
+          FromPort: 80
+          ToPort: 80
+          CidrIp: !Ref AllowedCidr
+        - IpProtocol: tcp
+          FromPort: 443
+          ToPort: 443
+          CidrIp: !Ref AllowedCidr
+      SecurityGroupEgress: []
+
+  AllowAlbEgressToEc2Http:
+    Type: AWS::EC2::SecurityGroupEgress
+    Properties:
+      GroupId: !Ref PdfStudioAlbSecurityGroup
+      IpProtocol: tcp
+      FromPort: 80
+      ToPort: 80
+      DestinationSecurityGroupId: !Ref ExistingEc2SecurityGroupId
+
+  AllowAlbToEc2Http:
+    Type: AWS::EC2::SecurityGroupIngress
+    Properties:
+      GroupId: !Ref ExistingEc2SecurityGroupId
+      IpProtocol: tcp
+      FromPort: 80
+      ToPort: 80
+      SourceSecurityGroupId: !Ref PdfStudioAlbSecurityGroup
+
+  PdfStudioAlb:
+    Type: AWS::ElasticLoadBalancingV2::LoadBalancer
+    Properties:
+      Scheme: internet-facing
+      Type: application
+      IpAddressType: ipv4
+      Subnets: [!Ref PublicSubnetA, !Ref PublicSubnetB]
+      SecurityGroups: [!Ref PdfStudioAlbSecurityGroup]
+
+  PdfStudioTargetGroup:
+    Type: AWS::ElasticLoadBalancingV2::TargetGroup
+    Properties:
+      VpcId: !Ref VpcId
+      Protocol: HTTP
+      Port: 80
+      TargetType: instance
+      Targets:
+        - Id: !Ref Ec2InstanceId
+          Port: 80
+      HealthCheckEnabled: true
+      HealthCheckPath: /api/health
+      Matcher:
+        HttpCode: '200'
+
+  PdfStudioHttpsListener:
+    Type: AWS::ElasticLoadBalancingV2::Listener
+    Properties:
+      LoadBalancerArn: !Ref PdfStudioAlb
+      Port: 443
+      Protocol: HTTPS
+      Certificates:
+        - CertificateArn: !Ref CertificateArn
+      SslPolicy: ELBSecurityPolicy-TLS13-1-2-2021-06
+      DefaultActions:
+        - Type: forward
+          TargetGroupArn: !Ref PdfStudioTargetGroup
+
+  PdfStudioHttpRedirectListener:
+    Type: AWS::ElasticLoadBalancingV2::Listener
+    Properties:
+      LoadBalancerArn: !Ref PdfStudioAlb
+      Port: 80
+      Protocol: HTTP
+      DefaultActions:
+        - Type: redirect
+          RedirectConfig:
+            Protocol: HTTPS
+            Port: '443'
+            StatusCode: HTTP_301
+
+Outputs:
+  AlbDnsName:
+    Description: Create an alias/CNAME for the application domain to this DNS name.
+    Value: !GetAtt PdfStudioAlb.DNSName
+  CognitoRegion:
+    Value: !Ref AWS::Region
+  CognitoUserPoolId:
+    Value: !Ref PdfStudioUserPool
+  CognitoAppClientId:
+    Value: !Ref PdfStudioUserPoolClient
+  CognitoHostedUiDomain:
+    Value: !Sub 'https://${CognitoDomainPrefix}.auth.${AWS::Region}.amazoncognito.com'
+  DocumentsBucketName:
+    Value: !Ref PdfStudioDocuments

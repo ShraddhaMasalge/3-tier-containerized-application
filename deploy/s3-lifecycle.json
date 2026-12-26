@@ -1,0 +1,12 @@
+{
+  "Rules": [
+    {
+      "ID": "DeletePdfStudioDocumentsAfterSevenDays",
+      "Status": "Enabled",
+      "Filter": { "Prefix": "users/" },
+      "Expiration": { "Days": 7 },
+      "NoncurrentVersionExpiration": { "NoncurrentDays": 7 },
+      "AbortIncompleteMultipartUpload": { "DaysAfterInitiation": 1 }
+    }
+  ]
+}
