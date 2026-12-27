@@ -80,6 +80,7 @@ const App = (() => {
   function init() {
     initTheme();
     bindNav();
+    bindProfile();
     bindHomeUpload();
     bindCatalogFilters();
     renderCatalog();
@@ -189,6 +190,127 @@ const App = (() => {
     });
   }
 
+  let profileLoaded = false;
+  async function loadProfile() {
+    const form = document.getElementById("profileForm");
+    const list = document.getElementById("profileDocuments");
+    if (!form || !list) return;
+    try {
+      const [profileResponse, documentsResponse] = await Promise.all([fetch("/api/profile"), fetch("/api/documents?include_all=true")]);
+      if (!profileResponse.ok) throw new Error((await profileResponse.json().catch(() => ({}))).detail || "Profile could not be loaded.");
+      if (!documentsResponse.ok) throw new Error("PDF history could not be loaded.");
+      const profile = await profileResponse.json();
+      ui.recentFiles = (await documentsResponse.json()).documents || [];
+      form.elements.username.value = profile.username || "";
+      form.elements.name.value = profile.name || "";
+      form.elements.email.value = profile.email || "";
+      form.elements.picture.value = profile.picture || "";
+      document.getElementById("emailVerifyForm").hidden = true;
+      setProfileAvatar(profile.name, profile.picture);
+      renderProfileDocuments();
+      profileLoaded = true;
+    } catch (error) {
+      list.innerHTML = `<div class="home-recent-empty">${escapeHtml(error.message)}</div>`;
+    }
+  }
+
+  function setProfileAvatar(name, picture) {
+    const avatar = document.getElementById("profileAvatar");
+    if (!avatar) return;
+    avatar.replaceChildren();
+    if (picture) {
+      const image = document.createElement("img");
+      image.src = picture;
+      image.alt = "Profile picture";
+      image.referrerPolicy = "no-referrer";
+      image.onerror = () => { avatar.textContent = (name || "?").trim().charAt(0).toUpperCase() || "?"; };
+      avatar.append(image);
+    } else avatar.textContent = (name || "?").trim().charAt(0).toUpperCase() || "?";
+  }
+
+  function renderProfileDocuments() {
+    const mount = document.getElementById("profileDocuments");
+    if (!mount) return;
+    if (!ui.recentFiles.length) {
+      mount.innerHTML = '<div class="home-recent-empty">No uploaded PDFs yet.</div>';
+      return;
+    }
+    mount.innerHTML = ui.recentFiles.map((file) => `
+      <div class="home-recent-item"><span class="home-file-icon" aria-hidden="true">PDF</span>
+        <button class="home-file-open" type="button" data-profile-open="${escapeHtml(file.id)}"><span class="home-file-info"><strong>${escapeHtml(file.filename)}</strong><small>${formatBytes(file.size_bytes)} · ${escapeHtml(new Date(file.created_at).toLocaleDateString())}</small></span><span aria-hidden="true">Open ›</span></button>
+        <button class="home-file-delete" type="button" data-profile-delete="${escapeHtml(file.id)}" aria-label="Delete ${escapeHtml(file.filename)} from history">×</button>
+      </div>`).join("");
+    mount.querySelectorAll("[data-profile-open]").forEach((button) => button.addEventListener("click", () => openRecentDocument(button.dataset.profileOpen)));
+    mount.querySelectorAll("[data-profile-delete]").forEach((button) => button.addEventListener("click", () => deleteRecentDocument(button.dataset.profileDelete)));
+  }
+
+  function bindProfile() {
+    const form = document.getElementById("profileForm");
+    form?.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const status = document.getElementById("profileStatus");
+      const button = form.querySelector('[type="submit"]');
+      button.disabled = true;
+      status.textContent = "Saving…";
+      try {
+        const response = await fetch("/api/profile", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: form.elements.name.value, email: form.elements.email.value, picture: form.elements.picture.value }) });
+        const payload = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(payload.detail || "Profile could not be saved.");
+        form.elements.name.value = payload.name || "";
+        if (!payload.email_verification_pending) form.elements.email.value = payload.email || form.elements.email.value;
+        form.elements.picture.value = payload.picture || "";
+        setProfileAvatar(payload.name, payload.picture);
+        document.getElementById("emailVerifyForm").hidden = !payload.email_verification_pending;
+        status.textContent = payload.email_verification_pending ? "Profile saved. Confirm the email change from your inbox." : "Saved";
+        toast(payload.email_verification_pending ? "Check your inbox to confirm the new email address." : "Profile updated.", "success");
+      } catch (error) {
+        status.textContent = error.message;
+      } finally { button.disabled = false; }
+    });
+    document.getElementById("emailVerifyForm")?.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const verifyForm = event.currentTarget;
+      const status = document.getElementById("emailVerifyStatus");
+      const button = verifyForm.querySelector('[type="submit"]');
+      button.disabled = true;
+      status.textContent = "Confirming…";
+      try {
+        const response = await fetch("/api/profile/verify-email", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code: verifyForm.elements.code.value }) });
+        const payload = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(payload.detail || "Email could not be confirmed.");
+        document.getElementById("profileEmail").value = payload.email || document.getElementById("profileEmail").value;
+        verifyForm.hidden = true;
+        verifyForm.reset();
+        status.textContent = "Email confirmed.";
+        document.getElementById("profileStatus").textContent = "Email confirmed.";
+      } catch (error) {
+        status.textContent = error.message;
+      } finally { button.disabled = false; }
+    });
+    document.getElementById("passwordForm")?.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const passwordForm = event.currentTarget;
+      const status = document.getElementById("passwordStatus");
+      const button = passwordForm.querySelector('[type="submit"]');
+      if (passwordForm.elements.new_password.value !== passwordForm.elements.confirm_password.value) {
+        status.textContent = "The new passwords do not match.";
+        return;
+      }
+      button.disabled = true;
+      status.textContent = "Updating…";
+      try {
+        const response = await fetch("/api/profile/password", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ current_password: passwordForm.elements.current_password.value, new_password: passwordForm.elements.new_password.value }) });
+        const payload = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(payload.detail || "Password could not be updated.");
+        passwordForm.reset();
+        status.textContent = "Password changed.";
+      } catch (error) {
+        status.textContent = error.message;
+      } finally { button.disabled = false; }
+    });
+    document.getElementById("refreshProfileHistory")?.addEventListener("click", () => loadProfile());
+  }
+
   async function openRecentDocument(documentId) {
     try {
       const response = await fetch(`/api/documents/${encodeURIComponent(documentId)}`);
@@ -208,6 +330,7 @@ const App = (() => {
       if (!response.ok) throw new Error("Could not delete this document.");
       ui.recentFiles = ui.recentFiles.filter((item) => item.id !== documentId);
       renderRecentFiles();
+      renderProfileDocuments();
     } catch (error) {
       toast(error.message || "Could not delete this document.", "error");
     }
@@ -222,6 +345,7 @@ const App = (() => {
     stopCamera();
     document.querySelectorAll(".nav-tab").forEach((b) => b.classList.toggle("active", b.dataset.view === view));
     document.querySelectorAll(".view-section").forEach((s) => s.classList.toggle("active", s.id === `view-${view}`));
+    if (view === "profile" && !profileLoaded) loadProfile();
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
 

@@ -31,11 +31,12 @@
         <button class="nav-tab" data-view="convert">Convert</button>
         <button class="nav-tab" data-view="security">Security</button>
         <button class="nav-tab" data-view="intelligence">Insights</button>
+        <button class="nav-tab" data-view="profile">Profile</button>
       </nav>
 
       <div class="top-actions">
         <span class="auth-identity" id="authIdentity">Account</span>
-        <button class="btn btn-secondary btn-sm" id="authLogout" type="button">Sign out</button>
+        <button class="btn btn-secondary btn-sm" id="authLogout" type="button">Logout</button>
       </div>
 
     </div>
@@ -231,6 +232,55 @@
       </div>
       <div class="panel-tabs" id="intelTabs"></div>
       <div class="work-card" id="intelCard"></div>
+    </section>
+
+    <section class="view-section" id="view-profile">
+      <div class="section-heading profile-heading">
+        <div><h2>Your profile</h2><p>Update your account details and find your saved PDFs.</p></div>
+      </div>
+      <div class="profile-layout">
+        <section class="work-card profile-card" aria-labelledby="profileDetailsHeading">
+          <div class="profile-card-heading">
+            <div class="profile-avatar" id="profileAvatar" aria-label="Profile picture">?</div>
+            <div><h3 id="profileDetailsHeading">Profile details</h3><p>Changes are saved to your sign-in account.</p></div>
+          </div>
+          <form id="profileForm" class="profile-form">
+            <label for="profileUsername">Username</label>
+            <input class="input" id="profileUsername" name="username" readonly aria-describedby="profileUsernameHelp" />
+            <small class="profile-help" id="profileUsernameHelp">Your sign-in username is managed by your account provider.</small>
+            <label for="profileName">Display name</label>
+            <input class="input" id="profileName" name="name" maxlength="120" autocomplete="name" required />
+            <label for="profileEmail">Email</label>
+            <input class="input" id="profileEmail" name="email" type="email" maxlength="254" autocomplete="email" required />
+            <label for="profilePicture">Profile picture URL</label>
+            <input class="input" id="profilePicture" name="picture" type="url" maxlength="2048" placeholder="https://example.com/photo.jpg" />
+            <small class="profile-help">Use a public image link. Clear the field to remove your picture.</small>
+            <div class="profile-form-actions"><span id="profileStatus" role="status"></span><button class="btn btn-primary" type="submit">Save changes</button></div>
+          </form>
+          <form id="emailVerifyForm" class="profile-form email-verify-panel" hidden>
+            <label for="emailVerificationCode">Email confirmation code</label>
+            <input class="input" id="emailVerificationCode" name="code" inputmode="numeric" autocomplete="one-time-code" required />
+            <div class="profile-form-actions"><span id="emailVerifyStatus" role="status"></span><button class="btn btn-secondary" type="submit">Confirm email</button></div>
+          </form>
+          <div class="profile-password-section">
+            <h3>Password</h3>
+            <p>Your password is private and cannot be displayed. You can change it here.</p>
+            <form id="passwordForm" class="profile-form">
+              <label for="currentPassword">Current password</label>
+              <input class="input" id="currentPassword" name="current_password" type="password" autocomplete="current-password" required />
+              <label for="newPassword">New password</label>
+              <input class="input" id="newPassword" name="new_password" type="password" minlength="12" autocomplete="new-password" required />
+              <label for="confirmPassword">Confirm new password</label>
+              <input class="input" id="confirmPassword" name="confirm_password" type="password" minlength="12" autocomplete="new-password" required />
+              <div class="profile-form-actions"><span id="passwordStatus" role="status"></span><button class="btn btn-secondary" type="submit">Change password</button></div>
+            </form>
+          </div>
+        </section>
+        <section class="work-card profile-card" aria-labelledby="profileHistoryHeading">
+          <div class="profile-history-heading"><div><h3 id="profileHistoryHeading">PDF history</h3><p>Your uploaded PDFs in secure S3 storage</p></div><button class="btn btn-secondary btn-sm" id="refreshProfileHistory" type="button">Refresh</button></div>
+          <div id="profileDocuments" class="profile-documents"><div class="home-recent-empty">Loading your documents…</div></div>
+        </section>
+      </div>
     </section>
   </main>
 

@@ -62,7 +62,9 @@ Resources:
       PreventUserExistenceErrors: ENABLED
       AllowedOAuthFlowsUserPoolClient: true
       AllowedOAuthFlows: [code]
-      AllowedOAuthScopes: [openid, email]
+      AllowedOAuthScopes: [openid, email, profile, aws.cognito.signin.user.admin]
+      ReadAttributes: [email, name, picture]
+      WriteAttributes: [email, name, picture]
       SupportedIdentityProviders: [COGNITO]
       CallbackURLs:
         - !Sub 'https://${AppDomainName}/auth/callback'

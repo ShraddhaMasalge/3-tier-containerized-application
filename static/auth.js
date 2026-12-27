@@ -27,7 +27,7 @@
     url.search = new URLSearchParams({
       client_id: state.config.cognito_client_id,
       response_type: "code",
-      scope: "openid email",
+      scope: "openid email profile aws.cognito.signin.user.admin",
       redirect_uri: `${location.origin}/auth/callback`,
       state: oauthState,
       code_challenge_method: "S256",

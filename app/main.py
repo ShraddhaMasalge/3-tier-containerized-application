@@ -82,6 +82,7 @@ async def request_safety_limits(request, call_next):
                 )
             request.state.user_id = claims["sub"]
             request.state.user_email = claims.get("email", "")
+            request.state.access_token = bearer
         return await call_next(request)
     finally:
         _request_upload_bytes.reset(token)
@@ -174,12 +175,134 @@ async def public_config():
 
 
 @app.get("/api/documents")
-async def list_user_documents(request: Request):
+async def list_user_documents(request: Request, include_all: bool = False):
     try:
-        documents = await run_in_threadpool(document_store.list_documents, request.state.user_id)
+        documents = await run_in_threadpool(
+            document_store.list_documents, request.state.user_id, None if include_all else 8
+        )
         return {"documents": documents}
     except Exception as exc:
         raise _service_error(exc, "Document history is unavailable")
+
+
+class ProfileUpdate(BaseModel):
+    name: str
+    email: str
+    picture: str = ""
+
+
+class PasswordUpdate(BaseModel):
+    current_password: str
+    new_password: str
+
+
+class EmailVerification(BaseModel):
+    code: str
+
+
+def _cognito_profile(access_token: str) -> dict:
+    import boto3
+
+    region = cognito_settings()["region"]
+    client = boto3.client("cognito-idp", region_name=region)
+    result = client.get_user(AccessToken=access_token)
+    attrs = {item["Name"]: item["Value"] for item in result.get("UserAttributes", [])}
+    return {
+        "username": result.get("Username", ""),
+        "name": attrs.get("name", ""),
+        "email": attrs.get("email", ""),
+        "picture": attrs.get("picture", ""),
+    }
+
+
+@app.get("/api/profile")
+async def get_profile(request: Request):
+    try:
+        return await run_in_threadpool(_cognito_profile, request.state.access_token)
+    except Exception as exc:
+        raise _service_error(exc, "Profile could not be loaded")
+
+
+@app.put("/api/profile")
+async def update_profile(payload: ProfileUpdate, request: Request):
+    name = payload.name.strip()
+    email = payload.email.strip()
+    picture = payload.picture.strip()
+    if not name or len(name) > 120:
+        raise HTTPException(status_code=400, detail="Display name must be 1 to 120 characters.")
+    if len(email) > 254 or "@" not in email:
+        raise HTTPException(status_code=400, detail="Enter a valid email address.")
+    if len(picture) > 2048 or (picture and not picture.startswith(("https://", "http://"))):
+        raise HTTPException(status_code=400, detail="Profile picture must be an HTTP or HTTPS image URL.")
+    try:
+        def update():
+            import boto3
+
+            client = boto3.client("cognito-idp", region_name=cognito_settings()["region"])
+            current_email = _cognito_profile(request.state.access_token).get("email", "")
+            attrs = [{"Name": "name", "Value": name}, {"Name": "email", "Value": email}]
+            if picture:
+                attrs.append({"Name": "picture", "Value": picture})
+            update_result = client.update_user_attributes(AccessToken=request.state.access_token, UserAttributes=attrs)
+            if not picture:
+                client.delete_user_attributes(AccessToken=request.state.access_token, UserAttributeNames=["picture"])
+            profile = _cognito_profile(request.state.access_token)
+            profile["email_verification_pending"] = bool(update_result.get("CodeDeliveryDetails")) and current_email != email
+            return profile
+
+        return await run_in_threadpool(update)
+    except Exception as exc:
+        raise _service_error(exc, "Profile could not be updated")
+
+
+@app.post("/api/profile/verify-email")
+async def verify_profile_email(payload: EmailVerification, request: Request):
+    code = payload.code.strip()
+    if not code or len(code) > 32:
+        raise HTTPException(status_code=400, detail="Enter the confirmation code from your email.")
+
+    def verify():
+        import boto3
+
+        client = boto3.client("cognito-idp", region_name=cognito_settings()["region"])
+        client.verify_user_attribute(AccessToken=request.state.access_token, AttributeName="email", Code=code)
+        return _cognito_profile(request.state.access_token)
+
+    try:
+        return await run_in_threadpool(verify)
+    except ClientError as exc:
+        code_name = exc.response.get("Error", {}).get("Code", "")
+        if code_name in {"CodeMismatchException", "ExpiredCodeException", "InvalidParameterException"}:
+            raise HTTPException(status_code=400, detail="That email confirmation code is invalid or expired.") from exc
+        raise _service_error(exc, "Email could not be confirmed")
+    except Exception as exc:
+        raise _service_error(exc, "Email could not be confirmed")
+
+
+@app.post("/api/profile/password")
+async def update_password(payload: PasswordUpdate, request: Request):
+    if not payload.current_password or len(payload.new_password) < 12:
+        raise HTTPException(status_code=400, detail="Enter your current password and a new password with at least 12 characters.")
+
+    def update():
+        import boto3
+
+        boto3.client("cognito-idp", region_name=cognito_settings()["region"]).change_password(
+            PreviousPassword=payload.current_password,
+            ProposedPassword=payload.new_password,
+            AccessToken=request.state.access_token,
+        )
+
+    try:
+        await run_in_threadpool(update)
+        return {"updated": True}
+    except ClientError as exc:
+        code = exc.response.get("Error", {}).get("Code", "")
+        if code in {"NotAuthorizedException", "InvalidPasswordException", "InvalidParameterException"}:
+            raise HTTPException(status_code=400, detail="Password change failed. Check your current password and Cognito password requirements.") from exc
+        raise _service_error(exc, "Password could not be updated")
+    except Exception as exc:
+        raise _service_error(exc, "Password could not be updated")
 
 
 @app.post("/api/documents")

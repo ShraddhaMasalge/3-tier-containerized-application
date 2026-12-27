@@ -1681,6 +1681,28 @@ html, body {
 .home-file-info strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.8rem; font-weight: 600; }
 .home-file-info small { color: var(--text-soft); font-size: 0.7rem; }
 .home-recent-item > svg { color: var(--text-soft); }
+.profile-heading { margin-bottom: 18px; }
+.profile-layout { display: grid; grid-template-columns: minmax(300px, 0.85fr) minmax(360px, 1.15fr); gap: 18px; align-items: start; }
+.profile-card { min-width: 0; padding: 22px; }
+.profile-card-heading, .profile-history-heading { display: flex; align-items: center; gap: 14px; }
+.profile-card-heading h3, .profile-history-heading h3 { margin: 0; font-size: 1rem; font-weight: 650; }
+.profile-card-heading p, .profile-history-heading p { margin: 4px 0 0; color: var(--text-muted); font-size: 0.8rem; }
+.profile-avatar { width: 58px; height: 58px; flex: 0 0 auto; display: grid; place-items: center; overflow: hidden; border-radius: 50%; background: var(--primary-soft); color: var(--primary); font-size: 1.4rem; font-weight: 700; }
+.profile-avatar img { width: 100%; height: 100%; object-fit: cover; }
+.profile-form { display: grid; gap: 9px; margin-top: 22px; }
+.email-verify-panel[hidden] { display: none; }
+.profile-form label { margin-top: 8px; font-size: 0.82rem; font-weight: 600; }
+.profile-help { color: var(--text-muted); font-size: 0.72rem; }
+.profile-form-actions { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 12px; }
+.profile-password-section { margin-top: 26px; padding-top: 20px; border-top: 1px solid var(--border); }
+.profile-password-section h3 { margin: 0; font-size: 0.95rem; }
+.profile-password-section > p { margin: 5px 0 0; color: var(--text-muted); font-size: 0.78rem; }
+#profileStatus { color: var(--text-muted); font-size: 0.78rem; }
+.profile-history-heading { justify-content: space-between; margin-bottom: 15px; }
+.profile-documents { display: grid; }
+.profile-documents .home-recent-item { padding: 9px 0; }
+.profile-documents .home-file-open { gap: 8px; }
+.profile-documents .home-file-open > span:last-child { color: var(--primary); font-size: 0.74rem; font-weight: 600; }
 .rail-dot svg { display: block; width: 15px; height: 15px; }
 .rail-btn.active { box-shadow: none; }
 .rail-btn.active .rail-dot { background: rgba(255, 255, 255, 0.16); }
@@ -1713,6 +1735,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
   .hero-actions { align-items: stretch; }
   .home-workspace { grid-template-columns: 1fr; }
   .home-upload-card, .home-recent-card { min-height: 0; }
+  .profile-layout { grid-template-columns: 1fr; }
 }
 
 @media (prefers-reduced-motion: reduce) {
