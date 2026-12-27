@@ -6,13 +6,16 @@
       "Effect": "Allow",
       "Action": ["s3:ListBucket"],
       "Resource": "arn:aws:s3:::REPLACE_WITH_BUCKET_NAME",
-      "Condition": { "StringLike": { "s3:prefix": ["users/*"] } }
+      "Condition": { "StringLike": { "s3:prefix": ["users/*", "profiles/*"] } }
     },
     {
       "Sid": "ManagePdfStudioUserDocuments",
       "Effect": "Allow",
       "Action": ["s3:GetObject", "s3:PutObject", "s3:DeleteObject"],
-      "Resource": "arn:aws:s3:::REPLACE_WITH_BUCKET_NAME/users/*"
+      "Resource": [
+        "arn:aws:s3:::REPLACE_WITH_BUCKET_NAME/users/*",
+        "arn:aws:s3:::REPLACE_WITH_BUCKET_NAME/profiles/*"
+      ]
     }
   ]
 }

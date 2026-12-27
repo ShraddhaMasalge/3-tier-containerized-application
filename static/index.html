@@ -31,12 +31,27 @@
         <button class="nav-tab" data-view="convert">Convert</button>
         <button class="nav-tab" data-view="security">Security</button>
         <button class="nav-tab" data-view="intelligence">Insights</button>
-        <button class="nav-tab" data-view="profile">Profile</button>
       </nav>
 
       <div class="top-actions">
-        <span class="auth-identity" id="authIdentity">Account</span>
-        <button class="btn btn-secondary btn-sm" id="authLogout" type="button">Logout</button>
+        <div class="account-menu-wrap">
+          <button class="account-menu-trigger" id="accountMenuTrigger" type="button" aria-label="Open account menu" aria-haspopup="true" aria-expanded="false">
+            <span class="account-avatar" id="accountAvatar">S</span>
+            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+          </button>
+          <div class="account-menu" id="accountMenu" role="menu" hidden>
+            <div class="account-menu-heading">
+              <span class="account-avatar account-avatar-large" id="accountMenuAvatar">S</span>
+              <div><strong id="accountMenuName">My Account</strong><small id="accountMenuEmail">Signed in</small></div>
+            </div>
+            <div class="account-menu-divider"></div>
+            <button type="button" role="menuitem" data-account-action="profile"><span aria-hidden="true">♙</span>My profile</button>
+            <button type="button" role="menuitem" data-account-action="history"><span aria-hidden="true">▢</span>Document history</button>
+            <button type="button" role="menuitem" data-account-action="settings"><span aria-hidden="true">⚙</span>Settings</button>
+            <div class="account-menu-divider"></div>
+            <button class="account-menu-logout" id="authLogout" type="button" role="menuitem"><span aria-hidden="true">↪</span>Sign out</button>
+          </div>
+        </div>
       </div>
 
     </div>
@@ -242,19 +257,18 @@
         <section class="work-card profile-card" aria-labelledby="profileDetailsHeading">
           <div class="profile-card-heading">
             <div class="profile-avatar" id="profileAvatar" aria-label="Profile picture">?</div>
-            <div><h3 id="profileDetailsHeading">Profile details</h3><p>Changes are saved to your sign-in account.</p></div>
+            <div><h3 id="profileDetailsHeading">Profile details</h3><p>Manage your name, email, and profile photo.</p></div>
           </div>
           <form id="profileForm" class="profile-form">
             <label for="profileUsername">Username</label>
             <input class="input" id="profileUsername" name="username" readonly aria-describedby="profileUsernameHelp" />
-            <small class="profile-help" id="profileUsernameHelp">Your sign-in username is managed by your account provider.</small>
             <label for="profileName">Display name</label>
             <input class="input" id="profileName" name="name" maxlength="120" autocomplete="name" required />
             <label for="profileEmail">Email</label>
             <input class="input" id="profileEmail" name="email" type="email" maxlength="254" autocomplete="email" required />
-            <label for="profilePicture">Profile picture URL</label>
-            <input class="input" id="profilePicture" name="picture" type="url" maxlength="2048" placeholder="https://example.com/photo.jpg" />
-            <small class="profile-help">Use a public image link. Clear the field to remove your picture.</small>
+            <label for="profilePicture">Profile picture</label>
+            <input class="input" id="profilePicture" name="picture_file" type="file" accept="image/jpeg,image/png,image/webp" />
+            <small class="profile-help">Choose a JPG, PNG, or WEBP image, up to 3 MB.</small>
             <div class="profile-form-actions"><span id="profileStatus" role="status"></span><button class="btn btn-primary" type="submit">Save changes</button></div>
           </form>
           <form id="emailVerifyForm" class="profile-form email-verify-panel" hidden>
@@ -262,7 +276,7 @@
             <input class="input" id="emailVerificationCode" name="code" inputmode="numeric" autocomplete="one-time-code" required />
             <div class="profile-form-actions"><span id="emailVerifyStatus" role="status"></span><button class="btn btn-secondary" type="submit">Confirm email</button></div>
           </form>
-          <div class="profile-password-section">
+          <div class="profile-password-section" id="profilePasswordSection">
             <h3>Password</h3>
             <p>Your password is private and cannot be displayed. You can change it here.</p>
             <form id="passwordForm" class="profile-form">
@@ -277,7 +291,7 @@
           </div>
         </section>
         <section class="work-card profile-card" aria-labelledby="profileHistoryHeading">
-          <div class="profile-history-heading"><div><h3 id="profileHistoryHeading">PDF history</h3><p>Your uploaded PDFs in secure S3 storage</p></div><button class="btn btn-secondary btn-sm" id="refreshProfileHistory" type="button">Refresh</button></div>
+          <div class="profile-history-heading"><div><h3 id="profileHistoryHeading">Document history</h3><p>Your saved PDFs</p></div><button class="btn btn-secondary btn-sm" id="refreshProfileHistory" type="button">Refresh</button></div>
           <div id="profileDocuments" class="profile-documents"><div class="home-recent-empty">Loading your documents…</div></div>
         </section>
       </div>

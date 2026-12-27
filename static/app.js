@@ -80,7 +80,9 @@ const App = (() => {
   function init() {
     initTheme();
     bindNav();
+    bindAccountMenu();
     bindProfile();
+    loadAccountIdentity();
     bindHomeUpload();
     bindCatalogFilters();
     renderCatalog();
@@ -191,6 +193,17 @@ const App = (() => {
   }
 
   let profileLoaded = false;
+  async function loadAccountIdentity() {
+    try {
+      const response = await fetch("/api/profile");
+      if (!response.ok) return;
+      const profile = await response.json();
+      document.getElementById("accountMenuName").textContent = profile.name || "My Account";
+      document.getElementById("accountMenuEmail").textContent = profile.email || "Signed in";
+      setProfileAvatar(profile.name, profile.picture);
+    } catch (_) { /* Account menu keeps its signed-in fallback. */ }
+  }
+
   async function loadProfile() {
     const form = document.getElementById("profileForm");
     const list = document.getElementById("profileDocuments");
@@ -201,10 +214,12 @@ const App = (() => {
       if (!documentsResponse.ok) throw new Error("PDF history could not be loaded.");
       const profile = await profileResponse.json();
       ui.recentFiles = (await documentsResponse.json()).documents || [];
+      document.getElementById("accountMenuName").textContent = profile.name || "My Account";
+      document.getElementById("accountMenuEmail").textContent = profile.email || "Signed in";
       form.elements.username.value = profile.username || "";
       form.elements.name.value = profile.name || "";
       form.elements.email.value = profile.email || "";
-      form.elements.picture.value = profile.picture || "";
+      form.elements.picture_file.value = "";
       document.getElementById("emailVerifyForm").hidden = true;
       setProfileAvatar(profile.name, profile.picture);
       renderProfileDocuments();
@@ -226,6 +241,40 @@ const App = (() => {
       image.onerror = () => { avatar.textContent = (name || "?").trim().charAt(0).toUpperCase() || "?"; };
       avatar.append(image);
     } else avatar.textContent = (name || "?").trim().charAt(0).toUpperCase() || "?";
+    const menuAvatar = document.getElementById("accountMenuAvatar");
+    const triggerAvatar = document.getElementById("accountAvatar");
+    [menuAvatar, triggerAvatar].forEach((target) => {
+      if (!target) return;
+      target.replaceChildren();
+      if (picture) {
+        const image = document.createElement("img");
+        image.src = picture;
+        image.alt = "";
+        image.referrerPolicy = "no-referrer";
+        image.onerror = () => { target.textContent = (name || "?").trim().charAt(0).toUpperCase() || "?"; };
+        target.append(image);
+      } else target.textContent = (name || "?").trim().charAt(0).toUpperCase() || "?";
+    });
+  }
+
+  function bindAccountMenu() {
+    const trigger = document.getElementById("accountMenuTrigger");
+    const menu = document.getElementById("accountMenu");
+    if (!trigger || !menu) return;
+    const close = () => { menu.hidden = true; trigger.setAttribute("aria-expanded", "false"); };
+    trigger.addEventListener("click", () => {
+      menu.hidden = !menu.hidden;
+      trigger.setAttribute("aria-expanded", String(!menu.hidden));
+    });
+    menu.querySelectorAll("[data-account-action]").forEach((button) => button.addEventListener("click", () => {
+      const action = button.dataset.accountAction;
+      close();
+      navigate("profile");
+      const targetId = action === "history" ? "profileHistoryHeading" : action === "settings" ? "profilePasswordSection" : "profileDetailsHeading";
+      requestAnimationFrame(() => document.getElementById(targetId)?.scrollIntoView({ behavior: "smooth", block: "start" }));
+    }));
+    document.addEventListener("click", (event) => { if (!event.target.closest(".account-menu-wrap")) close(); });
+    document.addEventListener("keydown", (event) => { if (event.key === "Escape") close(); });
   }
 
   function renderProfileDocuments() {
@@ -246,6 +295,10 @@ const App = (() => {
 
   function bindProfile() {
     const form = document.getElementById("profileForm");
+    form?.elements.picture_file.addEventListener("change", () => {
+      const file = form.elements.picture_file.files?.[0];
+      if (file) setProfileAvatar(form.elements.name.value, URL.createObjectURL(file));
+    });
     form?.addEventListener("submit", async (event) => {
       event.preventDefault();
       const status = document.getElementById("profileStatus");
@@ -253,13 +306,24 @@ const App = (() => {
       button.disabled = true;
       status.textContent = "Saving…";
       try {
-        const response = await fetch("/api/profile", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: form.elements.name.value, email: form.elements.email.value, picture: form.elements.picture.value }) });
+        const response = await fetch("/api/profile", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: form.elements.name.value, email: form.elements.email.value }) });
         const payload = await response.json().catch(() => ({}));
         if (!response.ok) throw new Error(payload.detail || "Profile could not be saved.");
         form.elements.name.value = payload.name || "";
         if (!payload.email_verification_pending) form.elements.email.value = payload.email || form.elements.email.value;
-        form.elements.picture.value = payload.picture || "";
-        setProfileAvatar(payload.name, payload.picture);
+        let picture = payload.picture || "";
+        const pictureFile = form.elements.picture_file.files?.[0];
+        if (pictureFile) {
+          const upload = new FormData();
+          upload.append("file", pictureFile);
+          const pictureResponse = await fetch("/api/profile/picture", { method: "POST", body: upload });
+          const picturePayload = await pictureResponse.json().catch(() => ({}));
+          if (!pictureResponse.ok) throw new Error(picturePayload.detail || "Profile picture could not be saved.");
+          picture = picturePayload.picture;
+          form.elements.picture_file.value = "";
+        }
+        document.getElementById("accountMenuName").textContent = payload.name || "My Account";
+        setProfileAvatar(payload.name, picture);
         document.getElementById("emailVerifyForm").hidden = !payload.email_verification_pending;
         status.textContent = payload.email_verification_pending ? "Profile saved. Confirm the email change from your inbox." : "Saved";
         toast(payload.email_verification_pending ? "Check your inbox to confirm the new email address." : "Profile updated.", "success");
@@ -279,6 +343,7 @@ const App = (() => {
         const payload = await response.json().catch(() => ({}));
         if (!response.ok) throw new Error(payload.detail || "Email could not be confirmed.");
         document.getElementById("profileEmail").value = payload.email || document.getElementById("profileEmail").value;
+        document.getElementById("accountMenuEmail").textContent = payload.email || "Signed in";
         verifyForm.hidden = true;
         verifyForm.reset();
         status.textContent = "Email confirmed.";

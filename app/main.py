@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import base64
+import io
 import json
 import logging
 import os
@@ -18,7 +19,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 from starlette.concurrency import run_in_threadpool
 
-from app import converters, document_store, intelligence, pdf_ops
+from app import converters, document_store, intelligence, pdf_ops, profile_store
 from app.auth import auth_is_configured, cognito_settings, verify_access_token
 
 load_dotenv()
@@ -188,7 +189,6 @@ async def list_user_documents(request: Request, include_all: bool = False):
 class ProfileUpdate(BaseModel):
     name: str
     email: str
-    picture: str = ""
 
 
 class PasswordUpdate(BaseModel):
@@ -207,18 +207,25 @@ def _cognito_profile(access_token: str) -> dict:
     client = boto3.client("cognito-idp", region_name=region)
     result = client.get_user(AccessToken=access_token)
     attrs = {item["Name"]: item["Value"] for item in result.get("UserAttributes", [])}
+    email = attrs.get("email", "")
     return {
-        "username": result.get("Username", ""),
-        "name": attrs.get("name", ""),
-        "email": attrs.get("email", ""),
-        "picture": attrs.get("picture", ""),
+        "username": result.get("Username") or email,
+        "name": attrs.get("name", "").strip() or email.partition("@")[0],
+        "email": email,
     }
+
+
+def _profile_data(access_token: str, user_id: str) -> dict:
+    profile = _cognito_profile(access_token)
+    picture = profile_store.get_picture(user_id)
+    profile["picture"] = f"data:image/jpeg;base64,{base64.b64encode(picture).decode('ascii')}" if picture else ""
+    return profile
 
 
 @app.get("/api/profile")
 async def get_profile(request: Request):
     try:
-        return await run_in_threadpool(_cognito_profile, request.state.access_token)
+        return await run_in_threadpool(_profile_data, request.state.access_token, request.state.user_id)
     except Exception as exc:
         raise _service_error(exc, "Profile could not be loaded")
 
@@ -227,13 +234,10 @@ async def get_profile(request: Request):
 async def update_profile(payload: ProfileUpdate, request: Request):
     name = payload.name.strip()
     email = payload.email.strip()
-    picture = payload.picture.strip()
     if not name or len(name) > 120:
         raise HTTPException(status_code=400, detail="Display name must be 1 to 120 characters.")
     if len(email) > 254 or "@" not in email:
         raise HTTPException(status_code=400, detail="Enter a valid email address.")
-    if len(picture) > 2048 or (picture and not picture.startswith(("https://", "http://"))):
-        raise HTTPException(status_code=400, detail="Profile picture must be an HTTP or HTTPS image URL.")
     try:
         def update():
             import boto3
@@ -241,18 +245,48 @@ async def update_profile(payload: ProfileUpdate, request: Request):
             client = boto3.client("cognito-idp", region_name=cognito_settings()["region"])
             current_email = _cognito_profile(request.state.access_token).get("email", "")
             attrs = [{"Name": "name", "Value": name}, {"Name": "email", "Value": email}]
-            if picture:
-                attrs.append({"Name": "picture", "Value": picture})
             update_result = client.update_user_attributes(AccessToken=request.state.access_token, UserAttributes=attrs)
-            if not picture:
-                client.delete_user_attributes(AccessToken=request.state.access_token, UserAttributeNames=["picture"])
-            profile = _cognito_profile(request.state.access_token)
+            profile = _profile_data(request.state.access_token, request.state.user_id)
             profile["email_verification_pending"] = bool(update_result.get("CodeDeliveryDetails")) and current_email != email
             return profile
 
         return await run_in_threadpool(update)
     except Exception as exc:
         raise _service_error(exc, "Profile could not be updated")
+
+
+@app.post("/api/profile/picture")
+async def update_profile_picture(request: Request, file: UploadFile = File(...)):
+    data = await file.read(3 * 1024 * 1024 + 1)
+    if not data or len(data) > 3 * 1024 * 1024:
+        raise HTTPException(status_code=400, detail="Choose an image smaller than 3 MB.")
+
+    def process_picture():
+        from PIL import Image, ImageOps, UnidentifiedImageError
+
+        try:
+            with Image.open(io.BytesIO(data)) as source:
+                if source.format not in {"JPEG", "PNG", "WEBP"}:
+                    raise ValueError("Choose a JPG, PNG, or WEBP image.")
+                image = ImageOps.exif_transpose(source).convert("RGB")
+                image.thumbnail((512, 512))
+                output = io.BytesIO()
+                image.save(output, format="JPEG", quality=86, optimize=True)
+                content = output.getvalue()
+        except Image.DecompressionBombError as exc:
+            raise ValueError("Choose an image with smaller dimensions.") from exc
+        except (UnidentifiedImageError, OSError) as exc:
+            raise ValueError("That file could not be opened as an image.") from exc
+        profile_store.save_picture(request.state.user_id, content)
+        return f"data:image/jpeg;base64,{base64.b64encode(content).decode('ascii')}"
+
+    try:
+        picture = await run_in_threadpool(process_picture)
+        return {"picture": picture}
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except Exception as exc:
+        raise _service_error(exc, "Profile picture could not be saved")
 
 
 @app.post("/api/profile/verify-email")
@@ -266,10 +300,11 @@ async def verify_profile_email(payload: EmailVerification, request: Request):
 
         client = boto3.client("cognito-idp", region_name=cognito_settings()["region"])
         client.verify_user_attribute(AccessToken=request.state.access_token, AttributeName="email", Code=code)
-        return _cognito_profile(request.state.access_token)
+        return _profile_data(request.state.access_token, request.state.user_id)
 
     try:
-        return await run_in_threadpool(verify)
+        profile = await run_in_threadpool(verify)
+        return profile
     except ClientError as exc:
         code_name = exc.response.get("Error", {}).get("Code", "")
         if code_name in {"CodeMismatchException", "ExpiredCodeException", "InvalidParameterException"}:

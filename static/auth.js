@@ -123,7 +123,8 @@
 }
       gate()?.classList.add("hidden");
       document.body.dataset.authenticated = "true";
-      document.getElementById("authIdentity").textContent = "Signed in";
+      const accountEmail = document.getElementById("accountMenuEmail");
+      if (accountEmail) accountEmail.textContent = "Signed in";
       resolveAuth(true);
       const accessPayload = JSON.parse(atob(state.token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/")));
       const expiresIn = Math.max(0, accessPayload.exp * 1000 - Date.now());
