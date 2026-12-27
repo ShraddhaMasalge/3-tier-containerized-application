@@ -110,9 +110,17 @@
       }
       const callbackComplete = await finishCallback();
       if (!state.token && !callbackComplete) {
-        message("Sign in to access your PDF workspace.");
-        return;
-      }
+  const params = new URLSearchParams(location.search);
+
+  if (location.pathname === "/auth/callback" || params.has("error")) {
+    message("Sign-in could not be completed. Please try again.");
+    return;
+  }
+
+  message("Redirecting to secure login...");
+  await beginSignIn();
+  return;
+}
       gate()?.classList.add("hidden");
       document.body.dataset.authenticated = "true";
       document.getElementById("authIdentity").textContent = "Signed in";
